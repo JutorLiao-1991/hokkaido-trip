@@ -20,7 +20,7 @@
     ux: null, userScrollAt: 0, autoScrolling: false, justOpened: null, slide: '', scrollNow: true, alerted: {}, lastCount: null
   };
 
-  const APP_VER = 'v33';
+  const APP_VER = 'v33-chatgpt-nav-preview';
   function load(k, d) { try { const v = root.localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function save(k, v) { try { root.localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 無痕模式等情況略過 */ } }
   function drop(k) { try { root.localStorage.removeItem(k); } catch (e) { /* ignore */ } }
@@ -73,12 +73,55 @@
   }
 
   /* ---------- 分析 ---------- */
+  // Device-only preview state; never part of shared trip edits.
+  const routeKey = (day, it) => JSON.stringify([S.data.trip.version || '', day.date, planFor(day), it.id, it.q || '', it.mode || '', it.t]);
+  const progressKey = day => JSON.stringify([S.data.trip.version || '', day.date, planFor(day)]);
+  function routeRecord(day, it) {
+    const r = load('hk.navBudget.preview', {})[routeKey(day, it)];
+    return r || null;
+  }
+  function getProgress(day) { return load('hk.navProgress.preview', {})[progressKey(day)] || null; }
+  function setProgress(day, p) {
+    const all = load('hk.navProgress.preview', {}), key = progressKey(day);
+    if (p) all[key] = p; else delete all[key];
+    save('hk.navProgress.preview', all);
+    S.ext = { id: null, ext: 0, leaveNow: false }; save('hk.ext', S.ext); render();
+  }
+  function editRoute(day, it) {
+    const all = load('hk.navBudget.preview', {}), key = routeKey(day, it), old = all[key];
+    const example = it.id === 'C01A' && /Vessel/.test(it.t) && it.mode === 'walking';
+    const ask = (label, value) => {
+      const raw = root.prompt(label, value == null ? '' : String(value));
+      if (raw === null) return null;
+      if (!raw.trim() || !Number.isFinite(Number(raw)) || Number(raw) < 0 || Number(raw) > 720) { toast('請輸入 0～720 分鐘'); return null; }
+      return Math.ceil(Number(raw));
+    };
+    const nav = ask('導航時間（分鐘）：請先查 Google Maps，輸入從實際出發點到本項目的路線時間。不是直線距離。', old ? old.nav : example ? 9 : null);
+    if (nav === null) return;
+    const service = ask('必要作業（分鐘）：櫃檯、叫車等待、換尿布、報到等尚未包含的時間。', old ? old.service : example ? 8 : 0);
+    if (service === null) return;
+    const buffer = ask('額外安全緩衝（分鐘）：雪地、推車、延誤等；已計入的時間不要重複加。', old ? old.buffer : example ? 7 : 5);
+    if (buffer === null) return;
+    all[key] = { nav, service, buffer, at: Date.now(), source: '手動導航估算' };
+    save('hk.navBudget.preview', all); render(); toast('導航估算已更新（僅此裝置）');
+  }
+  function clearRoute(day, it) {
+    const all = load('hk.navBudget.preview', {}); delete all[routeKey(day, it)];
+    save('hk.navBudget.preview', all); render();
+  }
+
   function compute(now, today) {
     if (!today) return null;
     const items = E.materialize(eff(today).day, planFor(today));
-    let a = E.analyze(items, today, now, {});
+    const routes = {};
+    items.forEach(it => { const r = routeRecord(today, it); if (r) routes[it.id] = r; });
+    const progress = getProgress(today);
+    const opts = { routes, progress };
+    let a = E.analyze(items, today, now, opts);
+    a.progress = progress;
     if (S.ext.id) {
-      const trial = E.analyze(items, today, now, { ext: S.ext.ext, leaveNow: S.ext.leaveNow, holdId: S.ext.id });
+      const trial = E.analyze(items, today, now, Object.assign({}, opts, { ext: S.ext.ext, leaveNow: S.ext.leaveNow, holdId: S.ext.id, until: S.ext.until }));
+      trial.progress = progress;
       if (trial.cur && trial.cur.id === S.ext.id && (trial.mode === 'adjust' || trial.mode === 'free')) a = trial;
       else { S.ext = { id: null, ext: 0, leaveNow: false }; save('hk.ext', S.ext); }
     }
@@ -114,7 +157,9 @@
       return { cls: 'h-gray', html: '<div class="hero-top">進行中 · ' + esc(a.cur.t) + '</div><div class="count">' + E.fmtDur(a.remaining) + '</div><div class="count-sub">後結束（' + E.fmtTime(a.cur.end) + '）</div><ul class="hero-lines">' + L.join('') + '</ul>' };
     }
     const cur = a.cur;
-    const top = '現在 · ' + esc(cur.t);
+    const top = '現在 · ' + esc(cur.t) + (a.manual ? '（手動進度）' : '');
+    if (a.progress) L.push(li('手動進度優先於時鐘；完成下一站時請再次標記。') + '<button class="hero-btn" data-act="nav-progress-reset">恢復依時鐘判斷</button>');
+    else L.push(li('目前依時鐘推定位置；提早完成時請在時間軸標記。'));
     if (a.mode === 'free') {
       L.push(li('今天沒有更多固定班次，不用趕時間。'));
       if (a.next) L.push(li('接著：<b>' + E.fmtTime(a.next.start) + '</b> ' + esc(a.next.t)));
@@ -122,6 +167,16 @@
       return { cls: 'h-green', html: '<div class="hero-top">' + top + '</div><div class="count">' + E.fmtDur(Math.max(a.remainingNew, 0)) + '</div><div class="count-sub">後結束這一段（' + E.fmtTime(a.newEnd) + '）</div><ul class="hero-lines">' + L.join('') + '</ul>' };
     }
     const F = a.F;
+    const walking = cur.kind === 'move' || cur.kind === 'wait';
+    const budgets = a.budgets || [];
+    const routeDetails = budgets.filter(b => b.route).map(b =>
+      '<div>' + esc(b.item.t) + '：導航 ' + b.route.nav + '＋作業 ' + b.route.service + '＋緩衝 ' + b.route.buffer + ' 分（手動；' + E.fmtTime(new Date(b.route.at)) + ' JST）</div>').join('');
+    if (a.next) L.push(li('下一步：<b>' + esc(a.next.t) + '</b>'));
+    if (a.next && a.next.kind === 'move') L.push('<button class="hero-btn" data-act="nav-budget-today" data-v="' + esc(a.next.id) + '">設定下一段導航時間</button>');
+    L.push(li('必要鏈：' + E.fmtDur(a.needed) + '；額外緩衝 ' + E.fmtDur(a.planned - a.needed) + '。' +
+      (a.unknownMoves ? '尚有 ' + a.unknownMoves + ' 段移動沿用原排程。' : '') +
+      (a.routeCount ? '已輸入 ' + a.routeCount + ' 段導航估算。' : '尚無導航估算，依原排程推算。')));
+    if (routeDetails) L.push('<li>' + routeDetails + '</li>');
     if (a.stayComfort >= 0) L.push(li('建議 <b>' + E.fmtTime(a.comfortLeave) + '</b> 前離開（還有 ' + E.fmtDur(a.stayComfort) + '）'));
     else L.push(li('已超過建議離開時間 ' + E.fmtDur(-a.stayComfort)));
     if (a.stayLatest >= 0) L.push(li('最晚 <b>' + E.fmtTime(a.latestLeave) + '</b> 離開（候車緩衝全用掉）'));
@@ -144,8 +199,8 @@
     sun(a, L);
     return { cls: 'h-' + a.status, html:
       '<div class="hero-top">' + top + ' <span class="pill">' + STATE_LABEL[a.status] + '</span></div>' +
-      '<div class="count">' + E.fmtDur(a.toFixed) + '</div>' +
-      '<div class="count-sub">距「' + esc(F.t) + '」' + E.fmtTime(F.start) + '</div>' +
+      '<div class="count">' + (walking ? '移動中' : a.stayComfort >= 0 ? E.fmtDur(a.stayComfort) : '建議出發') + '</div>' +
+      '<div class="count-sub">' + (walking ? '完成本段後標記進度，再計算停留餘裕' : a.stayComfort >= 0 ? '還可停留（估算）' : a.stayLatest >= 0 ? '正在消耗安全緩衝' : '可能錯過原定行程') + ' · 「' + esc(F.t) + '」' + E.fmtTime(F.start) + '</div>' +
       '<ul class="hero-lines">' + L.join('') + '</ul>' +
       ((S.ext.ext > 0 || S.ext.leaveNow) ? '<button class="link" data-act="reset">重設調整</button>' : '') };
   }
@@ -159,15 +214,16 @@
 
   function navItem(a) {
     if (!a) return null;
-    return [a.F, a.next, a.after].find(x => x && x.q) || null;
+    if (a.cur && a.cur.kind === 'move' && a.cur.q) return a.cur;
+    return [a.next || a.after || a.F].find(x => x && x.q) || null;
   }
 
   function barHTML(a) {
-    const can = a && (a.mode === 'adjust' || a.mode === 'free');
+    const can = a && (a.mode === 'adjust' || a.mode === 'free') && a.cur && a.cur.kind === 'flex';
     const dis = can ? '' : ' disabled';
     const nav = navItem(a);
-    return '<button data-act="ext" data-v="15"' + dis + '>＋15 分</button>' +
-      '<button data-act="ext" data-v="30"' + dis + '>＋30 分</button>' +
+    return '<button data-act="ext" data-v="15"' + dis + '>' + (a && a.manual ? '再待15分' : '原定＋15分') + '</button>' +
+      '<button data-act="ext" data-v="30"' + dis + '>' + (a && a.manual ? '再待30分' : '原定＋30分') + '</button>' +
       '<button data-act="leave"' + dis + (S.ext.leaveNow ? ' class="on"' : '') + '>現在出發</button>' +
       (nav ? '<a class="btn" href="' + mapsUrl(nav) + '" target="_blank" rel="noopener">導航</a>' : '<button disabled>導航</button>');
   }
@@ -192,6 +248,16 @@
       if (jpText) p.push('<div class="d-jp">🇯🇵 ' + esc(jpText) + '</div>');
       p.push('<div class="d-acts">' + (it.q ? '<a class="chip" href="' + mapsUrl(it) + '" target="_blank" rel="noopener">開 Google 地圖</a>' : '') +
         (jpText ? '<button class="chip" data-act="copy" data-v="' + esc('🇯🇵 ' + jpText) + '">複製地名（給司機看）</button>' : '') + '</div>');
+    }
+    if (day && it.kind === 'move') {
+      const r = routeRecord(day, it);
+      p.push('<div class="d-note">' + (r ? '手動導航估算：' + r.nav + '＋必要作業 ' + r.service + '＋安全緩衝 ' + r.buffer + ' 分' : '尚未設定導航估算；目前沿用原排程。') + '</div>' +
+        '<div class="d-acts"><button class="chip" data-act="nav-budget" data-v="' + esc(it.id) + '">設定導航時間</button>' +
+        (r ? '<button class="chip" data-act="nav-budget-clear" data-v="' + esc(it.id) + '">清除估算</button>' : '') + '</div>');
+    }
+    if (day && E.jstDate(getNow()) === day.date) {
+      p.push('<div class="d-acts">' + (it.kind === 'flex' ? '<button class="chip" data-act="nav-here" data-v="' + esc(it.id) + '">我在這一站</button>' : '') +
+        '<button class="chip" data-act="nav-done" data-v="' + esc(it.id) + '">已完成這一段</button></div>');
     }
     if (S.prepCtl && it.kind !== 'fixed' && day) {
       p.push('<div class="d-acts edit-acts">' +
@@ -617,7 +683,7 @@
     $('hero').className = 'hero ' + h.cls;
     $('hero').innerHTML = h.html;
 
-    const dayEff = liveEff(day, a, now);
+    const dayEff = a && a.manual ? eff(day) : liveEff(day, a, now);
     S.dayInfo = dayEff.info;
     $('plans').innerHTML = plansHTML(day);
     $('daybar').innerHTML = '<div class="daytitle">' + md(day.date) + '（' + esc(day.dow || '') + '）' + esc(day.title) + '</div>' +
@@ -930,10 +996,28 @@
   function act(el) {
     const a = el.getAttribute('data-act'), v = el.getAttribute('data-v');
     const cur = S.last && S.last.a && S.last.a.cur;
+    if (['nav-budget','nav-budget-today','nav-budget-clear','nav-here','nav-done','nav-progress-reset'].includes(a)) {
+      const day = (a === 'nav-budget-today' || a === 'nav-progress-reset') ? S.last.today : curDay();
+      if (!day) return;
+      if (a === 'nav-progress-reset') { setProgress(day, null); return; }
+      const it = E.materialize(eff(day).day, planFor(day)).find(x => x.id === v);
+      if (!it) return;
+      if (a === 'nav-budget' || a === 'nav-budget-today') editRoute(day, it);
+      else if (a === 'nav-budget-clear') clearRoute(day, it);
+      else if (E.jstDate(getNow()) === day.date) {
+        if (!root.confirm((a === 'nav-done' ? '標記已完成：' : '設定目前所在：') + it.t + '？此前行程不再計入剩餘時間。')) return;
+        setProgress(day, { id: it.id, done: a === 'nav-done', at: getNow().getTime() });
+      }
+      return;
+    }
     if (a === 'ext' || a === 'leave') {
       if (!cur || !(S.last.a.mode === 'adjust' || S.last.a.mode === 'free')) return;
       if (S.ext.id !== cur.id) S.ext = { id: cur.id, ext: 0, leaveNow: false };
-      if (a === 'ext') { S.ext.ext += Number(v); S.ext.leaveNow = false; }
+      if (a === 'ext') { 
+        if (S.last.a.manual) { S.ext.ext = Number(v); S.ext.until = getNow().getTime() + Number(v) * 60000; }
+        else { S.ext.ext += Number(v); delete S.ext.until; }
+        S.ext.leaveNow = false;
+      }
       else { S.ext.leaveNow = !S.ext.leaveNow; if (S.ext.leaveNow) S.ext.ext = 0; }
       save('hk.ext', S.ext); render();
     } else if (a === 'reset') {
