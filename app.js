@@ -14,6 +14,9 @@
   const KIND = { fixed: '固定', flex: '可調整', move: '移動', wait: '候車／緩衝' };
   const STATE_LABEL = { green: '進度正常', yellow: '有點緊', red: '再待就會錯過' };
 
+  // Branch-only safety gate. Remove after review, before production deployment.
+  const PREVIEW = true;
+  const storageKey = k => PREVIEW ? 'chatgpt.preview.' + k : k;
   const S = {
     data: null, tab: null, choice: {}, ext: { id: null, ext: 0, leaveNow: false },
     prep: null, prepCtl: null, stations: null, stCtl: null, sim: null, pos: null, watch: null, expanded: {}, rt: {}, wx: null, flip: {}, justFlip: null, lang: (load('hk.lang') || 'jp'), last: null, timer: null, bound: false,
@@ -21,9 +24,9 @@
   };
 
   const APP_VER = 'v33-chatgpt-nav-preview';
-  function load(k, d) { try { const v = root.localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
-  function save(k, v) { try { root.localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 無痕模式等情況略過 */ } }
-  function drop(k) { try { root.localStorage.removeItem(k); } catch (e) { /* ignore */ } }
+  function load(k, d) { try { const v = root.localStorage.getItem(storageKey(k)); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function save(k, v) { try { root.localStorage.setItem(storageKey(k), JSON.stringify(v)); } catch (e) { /* 無痕模式等情況略過 */ } }
+  function drop(k) { try { root.localStorage.removeItem(storageKey(k)); } catch (e) { /* ignore */ } }
 
   function getNow() { return S.sim ? new Date(S.sim.base + (Date.now() - S.sim.real)) : new Date(); }
   function planFor(day) { return S.choice[day.date] || day.defaultPlan || day.plans[0].id; }
@@ -145,7 +148,7 @@
     }
     const L = [];
     if (a.mode === 'empty' || a.mode === 'done') {
-      return { cls: 'h-gray', html: '<div class="hero-top">今天</div><div class="count">行程已結束</div><div class="count-sub">好好休息</div>' };
+      return { cls: 'h-gray', html: '<div class="hero-top">今天</div><div class="count">行程已結束</div><div class="count-sub">好好休息</div>' + (a.progress ? '<button class="hero-btn" data-act="nav-progress-reset">恢復依時鐘判斷</button>' : '') };
     }
     if (a.mode === 'before') {
       L.push(li('今天第一件事：<b>' + E.fmtTime(a.next.start) + '</b> ' + esc(a.next.t)));
@@ -164,7 +167,7 @@
       L.push(li('今天沒有更多固定班次，不用趕時間。'));
       if (a.next) L.push(li('接著：<b>' + E.fmtTime(a.next.start) + '</b> ' + esc(a.next.t)));
       sun(a, L);
-      return { cls: 'h-green', html: '<div class="hero-top">' + top + '</div><div class="count">' + E.fmtDur(Math.max(a.remainingNew, 0)) + '</div><div class="count-sub">後結束這一段（' + E.fmtTime(a.newEnd) + '）</div><ul class="hero-lines">' + L.join('') + '</ul>' };
+      return { cls: 'h-green', html: '<div class="hero-top">' + top + '</div><div class="count">' + '自由安排' + '</div><div class="count-sub">今日沒有後續固定行程；仍須留意營業／日落與退房限制</div><ul class="hero-lines">' + L.join('') + '</ul>' };
     }
     const F = a.F;
     const walking = cur.kind === 'move' || cur.kind === 'wait';
@@ -1289,7 +1292,7 @@
             if (complete && secEl) { secEl.classList.add('complete'); const r = el.getBoundingClientRect(); S.ux.confetti(r.left + r.width / 2, r.top + r.height / 2); }
           },
           confirm: (el, label) => !S.ux || S.ux.confirmTap(el, label)
-        }, fetch: root.fetch.bind(root),
+        }, fetch: PREVIEW ? () => Promise.reject(new Error('測試版禁止家庭同步')) : root.fetch.bind(root),
         setTimeout: root.setTimeout.bind(root), clearTimeout: root.clearTimeout.bind(root),
         copy: t => (root.navigator.clipboard && root.navigator.clipboard.writeText) ? root.navigator.clipboard.writeText(t) : Promise.reject(new Error('unsupported'))
       });
@@ -1348,7 +1351,7 @@
     });
     if (!r.ok) throw new Error('寫入失敗（' + r.status + '）');
   }
-  function familyCode() { const s = load('hk.sync', null); return s && s.code && CODE_RE.test(s.code) ? s.code : null; }
+  function familyCode() { if (PREVIEW) return null; const s = load('hk.sync', null); return s && s.code && CODE_RE.test(s.code) ? s.code : null; }
   function validPayload(p) { return p && p.itinerary && E.validate(p.itinerary).length === 0; }
   async function bundled() { return null; } // 行程不再放在公開倉庫，只存在雲端與手機
   // 雲端與手機快取比對：較新的一方勝出；雲端沒有而手機有，就上傳（第一次上鎖）
@@ -1361,7 +1364,7 @@
   function usePayload(p) {
     save('hk.trip', p);
     S.prep = p.prep || null;
-    if (S.prep) S.prep.sync = { pid: CLOUD.pid, key: CLOUD.key };
+    if (S.prep) { if (PREVIEW) delete S.prep.sync; else S.prep.sync = { pid: CLOUD.pid, key: CLOUD.key }; }
     if (S.stations) { S.stations.trips = p.trips || {}; S.stations.jp = p.jp || {}; }
     return p.itinerary;
   }
@@ -1372,6 +1375,7 @@
     const s = load('hk.sync', null); if (s && s.code) $('lock-code').value = s.code;
   }
   async function unlock() {
+    if (PREVIEW) return;
     const code = ($('lock-code').value || '').trim();
     if (!CODE_RE.test(code)) { $('lock-msg').textContent = '家庭代碼是 20～58 個英數字元（可含 - 或 _）。'; return; }
     $('lock-msg').textContent = '讀取中…';
@@ -1418,6 +1422,26 @@
     if (code) {
       try { const r = await syncTrip(code, await bundled()); if (r.payload) { boot(usePayload(r.payload)); if (r.uploaded) toast('已把行程存到雲端'); return; } }
       catch (e) { showLock('連不上雲端，請在有網路時開啟。'); return; }
+    }
+    if (PREVIEW) {
+      showLock('測試版：請從正式 App 匯出 JSON，在這裡匯入。無法寫入正式家庭雲端。');
+      $('lock-code').style.display = 'none';
+      $('lock-go').style.display = 'none';
+      const picker = doc.createElement('input');
+      picker.type = 'file'; picker.accept = '.json,application/json';
+      picker.style.cssText = 'display:block;width:100%;margin:16px 0;font-size:16px';
+      $('lock-msg').before(picker);
+      picker.addEventListener('change', async () => {
+        try {
+          const file = picker.files[0]; if (!file) return;
+          const d = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+          const p = d && d.itinerary ? d : { itinerary: d };
+          const errs = E.validate(p.itinerary);
+          if (errs.length) throw Error(errs.slice(0, 5).join('；'));
+          $('lock').className = 'lock'; boot(usePayload(p));
+        } catch (e) { $('lock-msg').textContent = '匯入失敗：' + e.message; }
+      });
+      return;
     }
     showLock();
   }
