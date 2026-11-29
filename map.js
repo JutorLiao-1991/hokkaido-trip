@@ -282,7 +282,7 @@
       if (st.xsel === 'hotel') {
         const km = mine ? distKm(mine, x) : null, mode = km != null && km < 1.5 ? 'walking' : 'transit';
         return '<div class="mp-i-t"><span class="mp-tag t-n">回飯店</span>' + esc(x.name) + '</div><div class="mp-i-s">🇯🇵 ' + esc(x.q) + '　' + (here || '還沒開啟定位') + '</div>' +
-          '<div class="mp-i-a">' + dirBtn({ q: x.q, mode: mode }, mode === 'walking' ? '開 Google 導航（步行）' : '開 Google 導航') + '<button class="mp-b" data-mp="copy-hotel">複製地名（給司機看）</button></div>';
+          '<div class="mp-i-a">' + dirBtn({ q: x.q, mode: mode }, mode === 'walking' ? '開 Google 導航（步行）' : '開 Google 導航') + '<button class="mp-b" data-mp="big-hotel">🚕 放大給司機看</button></div>';
       }
       const cat = CATS[st.near.cat] || {}, bits = (x.bits || []).concat(x.oh ? [x.oh] : []);
       return '<div class="mp-i-t"><span class="mp-tag t-p">' + (cat.label || '') + '</span>' + esc(x.t) + '</div><div class="mp-i-s">' + fmtKm(x.d) + '（離搜尋中心）' + (here ? '　' + here : '') + (bits.length ? '<br>' + esc(bits.join('　')) : '') + '</div>' +
@@ -508,7 +508,7 @@
       else if (a === 'zin') zoomAt(st.z + 1, st.w / 2, st.h / 2);
       else if (a === 'zout') zoomAt(st.z - 1, st.w / 2, st.h / 2);
       else if (a === 'copy') { const p = m && m.pts.find(x => x.id === v); if (p) opts.copy(p.q); }
-      else if (a === 'copy-hotel') { if (st.hotel) opts.copy(st.hotel.q); }
+      else if (a === 'big-hotel') { if (st.hotel && opts.showBig) opts.showBig(st.hotel.q + '\nまでお願いします。', '請載我們到這裡：' + st.hotel.name); }
       else if (a === 'copy-x') { const x = xsel(); if (x) opts.copy(x.t); }
       else if (a === 'copy-where') { if (st.where && st.where.text) opts.copy(st.where.text); }
       else if (a === 'big') { if (st.where && st.where.text && opts.showBig) opts.showBig('今、' + st.where.text + 'あたりにいます。', '我現在大約在這個地址附近。（只到丁目，沒有番地）'); }

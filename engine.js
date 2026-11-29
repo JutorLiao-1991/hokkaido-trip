@@ -32,15 +32,26 @@
       day.plans.find(p => p.id === day.defaultPlan) || day.plans[0];
   }
 
+  /* 移動時間拆解：g＝Google 純移動分鐘；步行乘雪地推車係數；task＝必要雜事分鐘
+   * 排定時間扣掉「實際需要」後剩下的，就是可以拿來多待的緩衝 */
+  const SNOW = { walking: 1.3, driving: 1.0, transit: 1.0 };
+  function travelInfo(it, dur) {
+    if (typeof it.g !== 'number' || it.g <= 0) return null;
+    const mode = it.gm || it.mode || 'walking', f = SNOW[mode] || 1;
+    const eff = Math.ceil(it.g * f), task = Math.max(0, it.task || 0), need = eff + task;
+    return { g: it.g, mode, f, eff, task, taskT: it.taskT || '', need, spare: Math.max(0, dur - need), src: it.gsrc || 'est' };
+  }
+
   // 把某一天（某個方案）的項目轉成帶 Date 的陣列
   function materialize(day, planId) {
     const plan = getPlan(day, planId);
     return plan.items.map(it => {
       const start = toDate(day.date, it.s), end = toDate(day.date, it.e);
       const dur = diff(start, end);
+      const tr = travelInfo(it, dur);
       return Object.assign({}, it, {
-        kind: it.k, start, end, dur,
-        cushion: Math.min(it.c || 0, dur),
+        kind: it.k, start, end, dur, tr,
+        cushion: Math.min(Math.max(it.c || 0, tr ? tr.spare : 0), dur),
         alts: (it.alts || []).map(a => Object.assign({}, a, { start: toDate(day.date, a.s), end: toDate(day.date, a.e) }))
       });
     }).sort((a, b) => a.start - b.start).map((it, i) => Object.assign(it, { idx: i }));
@@ -166,18 +177,29 @@
   const toMin = h => Number(h.slice(0, 2)) * 60 + Number(h.slice(3));
   const fromMin = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
 
+  // 使用者填的 Google 時間／雜事分鐘：只改移動拆解，不動任何時間
+  function withTravel(day, planId, gts) {
+    const d = Object.assign({}, day, { plans: day.plans.map(p => p.id !== getPlan(day, planId).id ? p : Object.assign({}, p, {
+      items: p.items.map(it => { const v = gts[it.id]; if (!v) return it;
+        const o = Object.assign({}, it); if (v.g) { o.g = v.g; o.gsrc = 'user'; } if (v.task != null) o.task = v.task; return o; })
+    })) });
+    return d;
+  }
+
   function applyEdits(day, planId, edits) {
-    const plan = getPlan(day, planId);
+    let plan = getPlan(day, planId);
     const info = { edited: 0, conflicts: [], slacks: {} };
-    const mods = {}, dels = {}, adds = [], routes = {};
+    const mods = {}, dels = {}, adds = [], routes = {}, gts = {};
     Object.keys(edits || {}).forEach(k => {
       const v = edits[k], p = k.split('|');
       if (!v || v.reset || p.length !== 4 || p[1] !== day.date || p[2] !== plan.id) return;
       if (p[0] === 'm') mods[p[3]] = v;
       else if (p[0] === 'x') { if (v.v) dels[p[3]] = true; }
       else if (p[0] === 'a') { if (!v.del && v.t) adds.push(Object.assign({ id: p[3] }, v)); }
+      else if (p[0] === 'g') gts[p[3]] = v;
       else if (p[0] === 'r') { if (HHMM.test(v.s || '') && HHMM.test(v.e || '')) routes[p[3]] = v; }
     });
+    if (Object.keys(gts).length) { day = withTravel(day, plan.id, gts); plan = getPlan(day, planId); }
     if (!Object.keys(mods).length && !Object.keys(dels).length && !adds.length && !Object.keys(routes).length) return { day, info };
 
     // 1) 套用修改／刪除／新增

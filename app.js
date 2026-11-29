@@ -15,12 +15,12 @@
   const STATE_LABEL = { green: '進度正常', yellow: '有點緊', red: '再待就會錯過' };
 
   const S = {
-    data: null, tab: null, choice: {}, ext: { id: null, ext: 0, leaveNow: false },
+    data: null, tab: null, tbOpen: {}, choice: {}, ext: { id: null, ext: 0, leaveNow: false },
     prep: null, prepCtl: null, stations: null, stCtl: null, sim: null, pos: null, watch: null, expanded: {}, rt: {}, wx: null, flip: {}, justFlip: null, lang: (load('hk.lang') || 'jp'), last: null, timer: null, bound: false,
     ux: null, userScrollAt: 0, autoScrolling: false, justOpened: null, slide: '', scrollNow: true, alerted: {}, lastCount: null
   };
 
-  const APP_VER = 'v33';
+  const APP_VER = 'v34';
   function load(k, d) { try { const v = root.localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function save(k, v) { try { root.localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 無痕模式等情況略過 */ } }
   function drop(k) { try { root.localStorage.removeItem(k); } catch (e) { /* ignore */ } }
@@ -172,9 +172,44 @@
       (nav ? '<a class="btn" href="' + mapsUrl(nav) + '" target="_blank" rel="noopener">導航</a>' : '<button disabled>導航</button>');
   }
 
+  function travelHTML(it, day) {
+    const t = it.tr, M = { walking: '步行', driving: '開車', transit: '大眾運輸' }, k = (day ? day.date : '') + '/' + it.id;
+    const head = '<button class="tb-line" data-act="tb-toggle" data-v="' + esc(k) + '">⏱ ' + (t.spare > 0 ? '比實際需要多抓 <b>' + t.spare + ' 分</b>' : '時間剛好，沒有多抓') +
+      '<span class="tb-more">' + (S.tbOpen[k] ? '收起 ▴' : '明細 ▾') + '</span></button>';
+    if (!S.tbOpen[k]) return head;
+    const src = t.src === 'user' ? '<span class="tb-src ok">已查證</span>' : '<span class="tb-src">估計，請查 Google 地圖修正</span>';
+    const rows = ['<div class="tb-r"><span>Google ' + M[t.mode] + ' ' + src + '</span><b>' + t.g + ' 分</b></div>'];
+    if (t.f !== 1) rows.push('<div class="tb-r"><span>雪地推車 ×' + t.f + '</span><b>約 ' + t.eff + ' 分</b></div>');
+    if (t.task) rows.push('<div class="tb-r"><span>必要雜事：' + esc(t.taskT || '') + '</span><b>' + t.task + ' 分</b></div>');
+    rows.push('<div class="tb-r tb-sum"><span>實際需要</span><b>' + t.need + ' 分</b></div>');
+    rows.push('<div class="tb-r"><span>行程排定</span><b>' + it.dur + ' 分</b></div>');
+    const bar = Math.round(100 * Math.min(t.need, it.dur) / it.dur);
+    const adj = S.prepCtl && day ? '<div class="tb-adj"><span>查到的 Google 時間</span><button class="tb-pm" data-act="tb-g" data-v="' + esc(it.id + '|g|-1') + '" aria-label="減一分">−</button><b>' + t.g + '</b><button class="tb-pm" data-act="tb-g" data-v="' + esc(it.id + '|g|1') + '" aria-label="加一分">＋</button></div>' +
+      '<div class="tb-adj"><span>必要雜事</span><button class="tb-pm" data-act="tb-g" data-v="' + esc(it.id + '|task|-5') + '" aria-label="減五分">−</button><b>' + t.task + '</b><button class="tb-pm" data-act="tb-g" data-v="' + esc(it.id + '|task|5') + '" aria-label="加五分">＋</button></div>' : '';
+    return head + '<div class="tbox"><div class="tb-bar"><i style="width:' + bar + '%"></i></div>' + rows.join('') +
+      '<div class="tb-out">' + (t.spare > 0 ? '可以晚 ' + t.spare + ' 分出發，已算進「最晚離開」' : '沒有多抓，照排定時間出發') + '</div>' + adj + '</div>';
+  }
+
+  function bigFor(it) {
+    const jp = S.stCtl && S.stCtl.jpFor ? S.stCtl.jpFor(it.id) : null, q = jp && jp.copy ? jp.copy : (it.q || '');
+    if (!q) return;
+    showBig(q + '\nまでお願いします。', '請載我們到這裡：' + (it.w || it.t));
+  }
+  // 調整這段的 Google 時間／雜事分鐘（存成 g 類編輯，兩支手機同步；不改任何時間）
+  function setTravel(v) {
+    const q = v.split('|'), day = curDay(), plan = planFor(day);
+    const it = E.materialize(eff(day).day, plan).find(x => x.id === q[0]); if (!it || !it.tr) return;
+    const key = ekey('g', day.date, plan, it.id), cur = Object.assign({}, (edits()[key] && !edits()[key].reset) ? edits()[key] : {});
+    const g = q[1] === 'g' ? Math.max(1, Math.min(300, it.tr.g + Number(q[2]))) : it.tr.g;
+    const task = q[1] === 'task' ? Math.max(0, Math.min(120, it.tr.task + Number(q[2]))) : it.tr.task;
+    delete cur.ts; cur.g = g; cur.task = task;
+    S.prepCtl.edit(key, cur);
+  }
+
   function detailHTML(it, day) {
     const p = [];
     if (it.w) p.push('<div class="d-line">📍 ' + esc(it.w) + '</div>');
+    if (it.tr) p.push(travelHTML(it, day));
     if (it.note) p.push('<div class="d-note">' + esc(it.note) + '</div>');
     if (it.alts && it.alts.length) {
       p.push('<div class="d-alts"><b>備用班次</b>' + it.alts.map(a =>
@@ -191,7 +226,7 @@
     if (jpText || it.q) {
       if (jpText) p.push('<div class="d-jp">🇯🇵 ' + esc(jpText) + '</div>');
       p.push('<div class="d-acts">' + (it.q ? '<a class="chip" href="' + mapsUrl(it) + '" target="_blank" rel="noopener">開 Google 地圖</a>' : '') +
-        (jpText ? '<button class="chip" data-act="copy" data-v="' + esc('🇯🇵 ' + jpText) + '">複製地名（給司機看）</button>' : '') + '</div>');
+        (jpText ? '<button class="chip" data-act="big" data-v="' + esc(it.id) + '">🚕 放大給司機看</button>' : '') + '</div>');
     }
     if (S.prepCtl && it.kind !== 'fixed' && day) {
       p.push('<div class="d-acts edit-acts">' +
@@ -256,9 +291,8 @@
         '<div class="tm"><b>' + it.s + '</b><span>' + it.e + '</span></div><div class="dot">' + veh + '</div>' +
         '<div class="body"><div class="ttl' + (jpTitle(it) ? ' flippable' : '') + (S.justFlip === day.date + '/' + it.id ? ' flipin' : '') + '" data-flip="' + (jpTitle(it) ? '1' : '') + '">' + esc(ttlFor(it, day.date + '/' + it.id)) + '</div>' +
         '<div class="meta"><span class="badge ' + st[1] + '">' + st[0] + '</span><span>' + it.dur + ' 分</span><span>' + KIND[it.kind] + '</span>' +
-          (it.delay ? '<span class="badge st-late">⏱ 誤點 ' + it.delay + ' 分</span>' : it.alted ? '<span class="badge st-cand">🔁 已改班次</span>' : it.ed ? '<span class="badge st-cand">✎ 自訂</span>' : '') + (it.live ? '<span class="badge st-back">依你的調整</span>' : '') + (it.shifted ? '<span class="badge st-tent">時間已重排</span>' : '') + '</div>' +
+          (it.delay ? '<span class="badge st-late">⏱ 誤點 ' + it.delay + ' 分</span>' : it.alted ? '<span class="badge st-cand">🔁 已改班次</span>' : it.ed ? '<span class="badge st-cand">✎ 自訂</span>' : '') + (it.tr && it.tr.spare > 0 ? '<span class="badge st-spare">多抓 ' + it.tr.spare + ' 分</span>' : '') + (it.live ? '<span class="badge st-back">依你的調整</span>' : '') + (it.shifted ? '<span class="badge st-tent">時間已重排</span>' : '') + '</div>' +
         (pct != null ? '<div class="prog" aria-label="進度 ' + pct + '%"><i style="width:' + pct + '%"></i></div>' : '') +
-        (S.prepCtl && it.kind !== 'fixed' ? '<div class="rowacts"><button class="rowbtn" data-act="edit-item" data-v="' + esc(it.id) + '">↔ 換地點</button><button class="rowbtn" data-act="add-after" data-v="' + esc(it.id) + '">＋ 後面加</button></div>' : '') +
         (open ? '<div class="detail' + (S.justOpened === day.date + '/' + it.id ? ' opening' : '') + '">' + detailHTML(it, day) + '</div>' : '') + '</div></li>';
       return (i === nowIdx ? nowLine : '') + html;
     }).join('') + (nowIdx === items.length && items.length ? nowLine : '') +
@@ -944,6 +978,9 @@
       else toast('此瀏覽器不支援複製');
     } else if (a === 'sim-stop') { S.sim = null; drop('hk.sim'); S.tab = null; render(); }
     else if (a === 'simpos-stop') stopSimPos();
+    else if (a === 'tb-toggle') { S.tbOpen[v] = !S.tbOpen[v]; render(); }
+    else if (a === 'tb-g') setTravel(v);
+    else if (a === 'big') { const day = curDay(), it = E.materialize(eff(day).day, planFor(day)).find(x => x.id === v); if (it) bigFor(it); }
     else if (a === 'simpos-follow') followSimPos();
     else if (a === 'export-data') exportData();
     else if (a === 'open-settings') openSettings();

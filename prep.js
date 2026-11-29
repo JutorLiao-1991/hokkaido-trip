@@ -5,7 +5,7 @@
   else root.Prep = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-  const EKEY = /^[mxar]\|\d{4}-\d{2}-\d{2}\|[A-Za-z0-9_-]{1,40}\|[A-Za-z0-9_-]{1,40}$/;
+  const EKEY = /^[mxarg]\|\d{4}-\d{2}-\d{2}\|[A-Za-z0-9_-]{1,40}\|[A-Za-z0-9_-]{1,40}$/;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   /* ---------- 狀態（純函式，方便測試）---------- */
@@ -33,6 +33,8 @@
       if (typeof x.e === 'string' && /^\d\d:\d\d$/.test(x.e)) v.e = x.e;
       if (typeof x.label === 'string') v.label = x.label.slice(0, 40);
       if (typeof x.delay === 'number' && x.delay > 0 && x.delay <= 300) v.delay = Math.round(x.delay);
+      if (typeof x.g === 'number' && x.g >= 1 && x.g <= 300) v.g = Math.round(x.g);
+      if (typeof x.task === 'number' && x.task >= 0 && x.task <= 120) v.task = Math.round(x.task);
       if (x.v === true) v.v = true;
       if (x.del === true) v.del = true;
       o.e[k] = v;
