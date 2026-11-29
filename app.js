@@ -20,7 +20,7 @@
     ux: null, userScrollAt: 0, autoScrolling: false, justOpened: null, slide: '', scrollNow: true, alerted: {}, lastCount: null
   };
 
-  const APP_VER = 'v34';
+  const APP_VER = 'v35';
   function load(k, d) { try { const v = root.localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function save(k, v) { try { root.localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 無痕模式等情況略過 */ } }
   function drop(k) { try { root.localStorage.removeItem(k); } catch (e) { /* ignore */ } }
@@ -259,14 +259,20 @@
     return h;
   }
 
-  /* 搭車項目（JR／地鐵／公車）：點列車名稱在中文和日文看板寫法之間翻面 */
+  /* 搭車項目（JR／地鐵／公車）：標題最前面的 🇹🇼／🇯🇵 小按鈕在中文和日文看板寫法之間翻面（點標題本身只會展開明細，不會誤切語言） */
+  const VEH_LEAD = /^(?:[🚌🚆🚇🚄🚃🚈🚝🚋🚍🚎]|Ⓜ️?)\uFE0F?\s*/u;
   function jpOf(it) { const j = S.stCtl && S.stCtl.jpFor ? S.stCtl.jpFor(it.id) : null; return j && j.name ? j : null; }
   function jpTitle(it) {
     const j = jpOf(it); if (!j) return null;
-    return (j.kind === 'bus' ? '🚌 ' : j.kind === 'subway' ? 'Ⓜ️ ' : '🚆 ') + j.name + '：' + j.from + ' → ' + j.to + '（' + j.dir + '）';
+    return j.name + '：' + j.from + ' → ' + j.to + '（' + j.dir + '）';
   }
   function showJp(it, key) { return !!jpOf(it) && ((S.lang !== 'zh') !== !!S.flip[key]); }
-  function ttlFor(it, key) { return showJp(it, key) ? jpTitle(it) : it.t; }
+  function ttlFor(it, key) { return showJp(it, key) ? jpTitle(it) : (jpOf(it) ? String(it.t).replace(VEH_LEAD, '') : it.t); }
+  function langBtn(it, key) {
+    if (!jpTitle(it)) return '';
+    const jpNow = showJp(it, key);
+    return '<button type="button" class="langbtn" data-lang-flip="' + esc(key) + '" aria-label="' + (jpNow ? '目前日文，點一下切換成中文' : '目前中文，點一下切換成日文') + '">' + (jpNow ? '🇯🇵' : '🇹🇼') + '</button>';
+  }
   function timelineHTML(ctx) {
     const { items, day, now, a } = ctx;
     const isToday = E.jstDate(now) === day.date;
@@ -289,7 +295,7 @@
       }
       const html = '<li class="row k-' + it.kind + (past ? ' past' : '') + (just ? ' justdone' : '') + (isNow ? ' now' : '') + '" data-row="' + esc(rk) + '">' +
         '<div class="tm"><b>' + it.s + '</b><span>' + it.e + '</span></div><div class="dot">' + veh + '</div>' +
-        '<div class="body"><div class="ttl' + (jpTitle(it) ? ' flippable' : '') + (S.justFlip === day.date + '/' + it.id ? ' flipin' : '') + '" data-flip="' + (jpTitle(it) ? '1' : '') + '">' + esc(ttlFor(it, day.date + '/' + it.id)) + '</div>' +
+        '<div class="body"><div class="ttl' + (jpTitle(it) ? ' hasflag' : '') + (S.justFlip === rk ? ' flipin' : '') + '">' + langBtn(it, rk) + '<span class="tt">' + esc(ttlFor(it, rk)) + '</span></div>' +
         '<div class="meta"><span class="badge ' + st[1] + '">' + st[0] + '</span><span>' + it.dur + ' 分</span><span>' + KIND[it.kind] + '</span>' +
           (it.delay ? '<span class="badge st-late">⏱ 誤點 ' + it.delay + ' 分</span>' : it.alted ? '<span class="badge st-cand">🔁 已改班次</span>' : it.ed ? '<span class="badge st-cand">✎ 自訂</span>' : '') + (it.tr && it.tr.spare > 0 ? '<span class="badge st-spare">多抓 ' + it.tr.spare + ' 分</span>' : '') + (it.live ? '<span class="badge st-back">依你的調整</span>' : '') + (it.shifted ? '<span class="badge st-tent">時間已重排</span>' : '') + '</div>' +
         (pct != null ? '<div class="prog" aria-label="進度 ' + pct + '%"><i style="width:' + pct + '%"></i></div>' : '') +
@@ -1189,9 +1195,9 @@
       if ((el = t.closest('[data-simpos]'))) { const x = simPosPresets()[+el.getAttribute('data-simpos')]; if (x) setSimPos(x, x.label); return; }
       if ((el = t.closest('[data-act]'))) { act(el); return; }
       if (t.closest('a')) return;
-      if ((el = t.closest('.ttl[data-flip="1"]'))) {
-        const row = el.closest('[data-row]'), k = row.getAttribute('data-row');
-        el.classList.add('flipout');
+      if ((el = t.closest('.langbtn[data-lang-flip]'))) {
+        const k = el.getAttribute('data-lang-flip'), tt = el.parentNode;
+        tt.classList.add('flipout');
         root.setTimeout(() => { S.flip[k] = !S.flip[k]; S.justFlip = k; render(); S.justFlip = null; if (S.ux) S.ux.play('tick'); }, 170);
         return;
       }
