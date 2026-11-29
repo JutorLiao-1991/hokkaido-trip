@@ -75,6 +75,15 @@
    *   最晚離開 latestLeave  = F 開始 − 中間所有項目扣掉可壓縮緩衝（cushion）後的時間
    * 綠：離開時間 ≤ 建議離開；黃：介於兩者之間（會吃掉緩衝）；紅：晚於最晚離開（會錯過 F）
    */
+  // Route inputs are local estimates, never the original schedule. Unknown legs retain the old budget.
+  function routeBudget(it, estimates) {
+    const r = estimates && estimates[it.id];
+    const valid = r && it.kind === 'move' &&
+      [r.nav, r.service, r.buffer].every(x => Number.isFinite(x) && x >= 0 && x <= 720);
+    return valid ? { planned: r.nav + r.service + r.buffer, needed: r.nav + r.service, route: r } :
+      { planned: it.dur, needed: Math.max(0, it.dur - it.cushion), route: null };
+  }
+
   function analyze(items, day, now, opts) {
     opts = opts || {};
     const sunset = day.sunset ? toDate(day.date, day.sunset) : null;
@@ -88,8 +97,23 @@
       }
     }
 
+    // Explicit progress overrides the clock until the user changes or clears it.
+    const progress = opts.progress;
+    if (progress) {
+      const pi = items.findIndex(x => x.id === progress.id);
+      if (pi >= 0 && Number.isFinite(progress.at) && progress.at <= now.getTime()) {
+        const p = items[pi];
+        if (progress.done) {
+          loc = pi === items.length - 1 ? { state: 'after', last: p, idx: pi } :
+            { state: 'gap', prev: p, next: items[pi + 1], idx: pi, manual: true };
+        } else if (p.kind === 'flex') {
+          loc = { state: 'in', cur: p, idx: pi, manual: true };
+        }
+      }
+    }
+
     const out = {
-      state: loc.state, now, sunset,
+      state: loc.state, manual: !!loc.manual, now, sunset,
       sunsetIn: sunset ? diff(now, sunset) : null,
       sunsetApprox: !!day.sunsetApprox
     };
@@ -114,12 +138,13 @@
     let cur, curEnd;
     if (loc.state === 'in') { cur = loc.cur; curEnd = cur.end; }
     else {
-      cur = { id: 'gap-' + loc.idx, t: '空檔（自由時間）', kind: 'flex', virtual: true, start: loc.prev.end, end: loc.next.start };
-      curEnd = loc.next.start;
+      const gapStart = loc.manual ? new Date(progress.at) : loc.prev.end;
+      cur = { id: 'gap-' + loc.idx, t: loc.manual ? '已完成：' + loc.prev.t : '空檔（自由時間）', kind: 'flex', virtual: true, start: gapStart, end: loc.manual ? now : loc.next.start };
+      curEnd = cur.end;
     }
     const chainFrom = loc.idx + 1;
     const F = nextFixed(items, chainFrom);
-    const newEnd = opts.leaveNow ? now : addMin(curEnd, opts.ext || 0);
+    const newEnd = opts.leaveNow ? now : opts.until && Number.isFinite(opts.until) ? new Date(Math.max(now.getTime(), opts.until)) : addMin(loc.manual ? now : curEnd, opts.ext || 0);
 
     out.cur = cur; out.curEnd = curEnd; out.newEnd = newEnd;
     out.remaining = diff(now, curEnd);          // 依原計畫還剩幾分（延長後可能為負）
@@ -130,8 +155,12 @@
     if (!F) { out.mode = 'free'; out.F = null; out.status = 'green'; return out; }
 
     const chain = items.slice(chainFrom, items.indexOf(F));
-    const planned = chain.reduce((s, i) => s + i.dur, 0);
-    const needed = chain.reduce((s, i) => s + Math.max(0, i.dur - i.cushion), 0);
+    const budgets = chain.map(i => Object.assign({ item: i }, routeBudget(i, opts.routes)));
+    const planned = budgets.reduce((s, b) => s + b.planned, 0);
+    const needed = budgets.reduce((s, b) => s + b.needed, 0);
+    out.budgets = budgets;
+    out.routeCount = budgets.filter(b => b.route).length;
+    out.unknownMoves = budgets.filter(b => b.item.kind === 'move' && !b.route).length;
     const comfortLeave = addMin(F.start, -planned);
     const latestLeave = addMin(F.start, -needed);
     const slackComfort = diff(newEnd, comfortLeave);
@@ -345,6 +374,6 @@
 
   return {
     MARGIN, toDate, fmtTime, fmtDur, jstDate, addMin, diff,
-    getPlan, materialize, applyEdits, locate, analyze, dayFor, phase, daysUntil, verifyInfo, distanceKm, validate
+    getPlan, materialize, applyEdits, locate, analyze, routeBudget, dayFor, phase, daysUntil, verifyInfo, distanceKm, validate
   };
 });
