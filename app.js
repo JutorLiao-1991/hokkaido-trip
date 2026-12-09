@@ -16,11 +16,11 @@
 
   const S = {
     data: null, tab: null, tbOpen: {}, choice: {}, ext: { id: null, ext: 0, leaveNow: false },
-    prep: null, prepCtl: null, stations: null, stCtl: null, sim: null, pos: null, watch: null, expanded: {}, rt: {}, wx: null, flip: {}, justFlip: null, lang: (load('hk.lang') || 'jp'), last: null, timer: null, bound: false,
+    prep: null, prepCtl: null, shop: null, stations: null, stCtl: null, sim: null, pos: null, watch: null, expanded: {}, rt: {}, wx: null, flip: {}, justFlip: null, lang: (load('hk.lang') || 'jp'), last: null, timer: null, bound: false,
     ux: null, userScrollAt: 0, autoScrolling: false, justOpened: null, slide: '', scrollNow: true, alerted: {}, lastCount: null
   };
 
-  const APP_VER = 'v36';
+  const APP_VER = 'v37';
   function load(k, d) { try { const v = root.localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function save(k, v) { try { root.localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 無痕模式等情況略過 */ } }
   function drop(k) { try { root.localStorage.removeItem(k); } catch (e) { /* ignore */ } }
@@ -323,6 +323,7 @@
     const v = E.verifyInfo(S.data, now);
     if (v && v.state === 'due') out.push('<div class="notice warn">⚠ 已進入出發前一週：請重新核對 JR／巴士時刻與各項預約。<button class="link" data-act="open-settings">核對清單</button></div>');
     else if (v && v.state === 'soon') out.push('<div class="notice">📋 ' + md(v.verifyBy) + ' 前請重新核對班次（還有 ' + v.daysToVerify + ' 天）。<button class="link" data-act="open-settings">核對清單</button></div>');
+    if (S.shop) { const sb = S.shop.bannerHTML(); if (sb) out.unshift(sb); }
     return out.join('');
   }
 
@@ -641,6 +642,7 @@
 
     $('tabs').innerHTML = (hasPrep ? '<button class="tab' + (onPrep ? ' on' : '') + '" data-tab="prep">行前<small>準備</small></button>' : '') + S.data.days.map(d =>
       '<button class="tab' + (d.date === S.tab ? ' on' : '') + (d.date === todayDate ? ' today' : '') + '" data-tab="' + d.date + '">' + md(d.date) + '<small>' + esc(d.dow || '') + (wxFor(d.date, wxCity(d)) ? ' ' + wxIcon(wxFor(d.date, wxCity(d)).c)[0] : '') + '</small></button>').join('');
+    if (S.shop) S.shop.check();
     $('banner').innerHTML = bannerHTML(now);
 
     ['hero', 'plans', 'daybar', 'timeline'].forEach(id => { $(id).style.display = onPrep ? 'none' : ''; });
@@ -1057,9 +1059,9 @@
         const regs = await root.navigator.serviceWorker.getRegistrations();
         await Promise.all(regs.map(r => r.unregister()));
       }
-      if (root.caches) { const ks = await root.caches.keys(); await Promise.all(ks.filter(k => k !== 'hk-tiles').map(k => root.caches.delete(k))); }
+      if (root.caches) { const ks = await root.caches.keys(); await Promise.all(ks.filter(k => k !== 'hk-tiles' && k !== 'hk-photos').map(k => root.caches.delete(k))); }
       msg.textContent = '下載最新版…';
-      const files = ['./', 'engine.js', 'prep.js', 'station.js', 'ux.js', 'map.js', 'pixel.js', 'app.js', 'stations.json', 'sw.js'];
+      const files = ['./', 'engine.js', 'prep.js', 'station.js', 'ux.js', 'map.js', 'shop.js', 'pixel.js', 'app.js', 'stations.json', 'sw.js'];
       await Promise.all(files.map(f => root.fetch(f, { cache: 'reload' }).catch(() => null)));
     } catch (e) { msg.textContent = '清除時遇到問題：' + e.message + '（仍會重新載入）'; }
     root.location.replace(root.location.pathname + '?r=' + Date.now());
@@ -1144,15 +1146,17 @@
     }
   }
 
-  function startGeo() {
-    if (S.simPos) { toast('目前使用模擬位置；要用真實定位，請先按上方「回到真實定位」'); render(); return; }
+  // 購物清單提醒需要定位：旅程期間打開 App 時自動開（已開或模擬位置時不動）
+  function ensureGeo() { if (!S.simPos && S.watch == null && root.navigator.geolocation) startGeo(true); }
+  function startGeo(quiet) {
+    if (S.simPos) { if (quiet !== true) toast('目前使用模擬位置；要用真實定位，請先按上方「回到真實定位」'); render(); return; }
     if (S.watch != null) { root.navigator.geolocation.clearWatch(S.watch); S.watch = null; S.pos = null; toast('已關閉定位'); render(); return; }
     if (!root.navigator.geolocation) { toast('這個瀏覽器不支援定位'); return; }
     S.watch = root.navigator.geolocation.watchPosition(p => {
       if (S.simPos) return;
       S.pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }; render();
-    }, err => { toast('定位失敗：' + err.message); S.watch = null; render(); }, { enableHighAccuracy: false, maximumAge: 30000, timeout: 20000 });
-    toast('定位已開啟（只在 App 開著時有效）');
+    }, err => { if (quiet !== true || err.code !== 1) toast('定位失敗：' + err.message); if (S.watch != null) root.navigator.geolocation.clearWatch(S.watch); S.watch = null; render(); }, { enableHighAccuracy: false, maximumAge: 30000, timeout: 20000 });
+    if (quiet !== true) toast('定位已開啟（只在 App 開著時有效）');
   }
 
   // 匯入：可以是完整的行程資料檔（含行前清單、站內導引對應、日文站名），也可以只有行程本身
@@ -1217,7 +1221,7 @@
     $('btn-glove').addEventListener('click', () => { const on = S.ux.toggleGlove(); toast(on ? '🧤 手套模式：大按鈕、點擊吸附、左右滑換日' : '已關閉手套模式'); render(); });
     $('btn-board').addEventListener('click', () => { if (S.stCtl) S.stCtl.openBoard(S.tab); else toast('班次資料尚未載入'); });
     $('btn-settings').addEventListener('click', openSettings);
-    $('btn-loc').addEventListener('click', startGeo);
+    $('btn-loc').addEventListener('click', () => startGeo());
     $('set-close').addEventListener('click', closeSettings);
     $('sim-start').addEventListener('click', () => { const v = $('sim-input').value; if (v) startSim(v); else toast('請先選日期時間'); });
     $('sim-stop').addEventListener('click', () => { S.sim = null; drop('hk.sim'); S.tab = null; closeSettings(); render(); });
@@ -1227,7 +1231,7 @@
     $('import-file').addEventListener('change', importFile);
     $('btn-help').addEventListener('click', openHelp);
     $('import-reset').addEventListener('click', () => { if (!root.confirm('從這支手機移除行程與家庭代碼？之後要重新輸入代碼才看得到。')) return; drop('hk.trip'); drop('hk.data'); drop('hk.sync'); root.location.reload(); });
-    doc.addEventListener('visibilitychange', () => { if (!doc.hidden) { render(); wxLoad(); if (S.prepCtl) S.prepCtl.autoSync(); } });
+    doc.addEventListener('visibilitychange', () => { if (!doc.hidden) { render(); wxLoad(); if (S.prepCtl) S.prepCtl.autoSync(); if (S.shop) { S.shop.sync(); shopGeo(); } } });
   }
 
   function boot(data) {
@@ -1280,9 +1284,21 @@
         setDay: d => { S.mapDay = d; if (S.map) S.map.refresh(); }
       });
     }
-    bind(); render(); S.doneReady = true; wxLoad();
+    if (root.Shop && !S.shop) {
+      S.shop = root.Shop.attach({
+        doc: doc, load: load, save: save, toast: toast, fetch: root.fetch.bind(root), cloud: CLOUD, code: familyCode,
+        getPos: () => S.pos, map: root.HKMap, ux: () => S.ux, places: simPosPresets, now: () => new Date(),
+        onChange: () => { render(); shopGeo(); }, wantGeo: () => { if (S.data && E.phase(S.data, getNow()) === 'in') ensureGeo(); }
+      });
+      S.shop.sync();
+      root.setInterval(() => { if (!doc.hidden && S.shop) S.shop.sync(); }, 90000);
+    }
+    bind(); render(); S.doneReady = true; wxLoad(); shopGeo();
     if (!S.timer) S.timer = root.setInterval(render, 20000);
   }
+
+  // 旅程期間、購物清單有「有地點、還沒買」的東西 → 打開 App 就自動開定位，到附近才提醒得到
+  function shopGeo() { if (S.shop && S.data && S.shop.wantsGeo() && E.phase(S.data, getNow()) === 'in') ensureGeo(); }
 
   /* ---------- 雲端行程（用家庭代碼上鎖）----------
      行程、行前清單與站內導引對應存在 Firestore 的 trips/{家庭代碼}_trip；

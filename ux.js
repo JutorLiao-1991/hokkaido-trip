@@ -6,7 +6,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   const root = typeof self !== 'undefined' ? self : globalThis;
-  const ACTION = 'button,a,input,textarea,select,label,[data-row],[data-tab],[data-act],[data-sx],[data-p],[data-plan],[data-sim]';
+  const ACTION = 'button,a,input,textarea,select,label,[data-row],[data-tab],[data-act],[data-sx],[data-p],[data-plan],[data-sim],[data-s]';
 
   /* ---------- 純函式（可測試）---------- */
   // 依滑動位移判斷方向：1 = 往下一頁（向左滑），-1 = 上一頁，0 = 不算
@@ -104,6 +104,7 @@
       const t = ev.target;
       if (t && t.closest && t.closest(ACTION)) return;
       if (t && t.classList && t.classList.contains('gsheet')) return;
+      if (t && t.closest && t.closest('.sf-map,.shop-view')) return; // 地圖上點空白是在選位置，不要吸附到按鈕
       const pts = ringPoints(ev.clientX, ev.clientY);
       for (let i = 0; i < pts.length; i++) {
         const e = doc.elementFromPoint(pts[i][0], pts[i][1]);
