@@ -1,12 +1,12 @@
 /* 離線快取：先給舊版（秒開），背景再更新；沒網路也能用。改版時把 VER 加 1。 */
-const VER = 'hk-v36';
-const CORE = ['./', 'engine.js', 'prep.js', 'station.js', 'ux.js', 'map.js', 'pixel.js', 'app.js', 'stations.json', 'otaru_map.svg', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+const VER = 'hk-v37';
+const CORE = ['./', 'engine.js', 'prep.js', 'station.js', 'ux.js', 'map.js', 'shop.js', 'pixel.js', 'app.js', 'stations.json', 'otaru_map.svg', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VER).then(c => c.addAll(CORE)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VER && k !== 'hk-tiles').map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VER && k !== 'hk-tiles' && k !== 'hk-photos').map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
