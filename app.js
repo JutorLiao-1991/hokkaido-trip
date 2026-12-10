@@ -16,11 +16,11 @@
 
   const S = {
     data: null, tab: null, tbOpen: {}, choice: {}, ext: { id: null, ext: 0, leaveNow: false },
-    prep: null, prepCtl: null, shop: null, stations: null, stCtl: null, sim: null, pos: null, watch: null, expanded: {}, rt: {}, wx: null, flip: {}, justFlip: null, lang: (load('hk.lang') || 'jp'), last: null, timer: null, bound: false,
+    prep: null, prepCtl: null, shop: null, fx: null, stations: null, stCtl: null, sim: null, pos: null, watch: null, expanded: {}, rt: {}, wx: null, flip: {}, justFlip: null, lang: (load('hk.lang') || 'jp'), last: null, timer: null, bound: false,
     ux: null, userScrollAt: 0, autoScrolling: false, justOpened: null, slide: '', scrollNow: true, alerted: {}, lastCount: null
   };
 
-  const APP_VER = 'v37';
+  const APP_VER = 'v38';
   function load(k, d) { try { const v = root.localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function save(k, v) { try { root.localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 無痕模式等情況略過 */ } }
   function drop(k) { try { root.localStorage.removeItem(k); } catch (e) { /* ignore */ } }
@@ -1061,7 +1061,7 @@
       }
       if (root.caches) { const ks = await root.caches.keys(); await Promise.all(ks.filter(k => k !== 'hk-tiles' && k !== 'hk-photos').map(k => root.caches.delete(k))); }
       msg.textContent = '下載最新版…';
-      const files = ['./', 'engine.js', 'prep.js', 'station.js', 'ux.js', 'map.js', 'shop.js', 'pixel.js', 'app.js', 'stations.json', 'sw.js'];
+      const files = ['./', 'engine.js', 'prep.js', 'station.js', 'ux.js', 'map.js', 'shop.js', 'fx.js', 'pixel.js', 'app.js', 'stations.json', 'sw.js'];
       await Promise.all(files.map(f => root.fetch(f, { cache: 'reload' }).catch(() => null)));
     } catch (e) { msg.textContent = '清除時遇到問題：' + e.message + '（仍會重新載入）'; }
     root.location.replace(root.location.pathname + '?r=' + Date.now());
@@ -1293,6 +1293,7 @@
       S.shop.sync();
       root.setInterval(() => { if (!doc.hidden && S.shop) S.shop.sync(); }, 90000);
     }
+    if (root.FX && !S.fx) S.fx = root.FX.attach({ doc: doc, load: load, save: save, toast: toast, fetch: root.fetch.bind(root), now: () => new Date(), ux: () => S.ux });
     bind(); render(); S.doneReady = true; wxLoad(); shopGeo();
     if (!S.timer) S.timer = root.setInterval(render, 20000);
   }

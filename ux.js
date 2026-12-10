@@ -6,7 +6,7 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   const root = typeof self !== 'undefined' ? self : globalThis;
-  const ACTION = 'button,a,input,textarea,select,label,[data-row],[data-tab],[data-act],[data-sx],[data-p],[data-plan],[data-sim],[data-s]';
+  const ACTION = 'button,a,input,textarea,select,label,[data-row],[data-tab],[data-act],[data-sx],[data-p],[data-plan],[data-sim],[data-s],[data-f]';
 
   /* ---------- 純函式（可測試）---------- */
   // 依滑動位移判斷方向：1 = 往下一頁（向左滑），-1 = 上一頁，0 = 不算
