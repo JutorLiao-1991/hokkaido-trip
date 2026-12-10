@@ -527,16 +527,9 @@ body.glove .si-t b{font-size:20px}body.glove .si-ed{width:56px;height:56px}body.
 .fx-clr{flex:none;width:44px;height:44px;border:0;border-radius:12px;background:none;color:var(--muted);font-size:18px}
 #fx .row2{margin-top:8px}
 .fx-sum{margin:12px 0 6px;font-size:16px;line-height:1.6}.fx-sum b{font-size:20px}.fx-sum small{color:var(--muted);font-size:13px}
-.fx-list{list-style:none;padding:0;margin:8px 0}
-.fx-c{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:8px 0}
-.fx-c.best{border:2px solid var(--teal)}
-.fx-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}.fx-h b{font-size:17px}
-.fx-best{font-size:12px;font-weight:800;color:#fff;background:var(--teal);border-radius:99px;padding:2px 8px;flex:none}
 .fx-row{display:flex;justify-content:space-between;gap:8px;font-size:15px;padding:1px 0}
 .fx-row.good span:last-child{color:var(--g)}
 .fx-row.net{font-weight:800;font-size:19px;border-top:1px dashed var(--line);margin-top:4px;padding-top:4px}
-.fx-foot{font-size:12px;color:var(--muted);margin-top:2px}.fx-foot .warn{color:#c62828}
-.fx-log{width:100%;margin-top:8px;min-height:44px}
 .fx-box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:8px}
 .fx-logl{list-style:none;padding:0;margin:8px 0 0}.fx-logl li{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;padding:4px 0;border-top:1px solid var(--line)}
 .fx-set{padding:8px 0;border-top:1px solid var(--line)}.fx-set:first-of-type{border-top:0}
@@ -546,6 +539,50 @@ body.glove .si-t b{font-size:20px}body.glove .si-ed{width:56px;height:56px}body.
 #fx .fx-in{display:inline-block;min-height:0;margin:0 2px}
 .fx-in{font:inherit;font-size:16px;padding:4px 6px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
 body.glove .fx-row.net{font-size:22px}body.glove .fx-amt input{font-size:34px}
+
+/* ---- 卡章＋計量圈＋翻轉放大 ---- */
+.fx-hint{margin:6px 0 2px}
+.fx-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 8px;margin:12px 0 8px}
+.fx-med{display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:0;padding:4px 0;color:var(--fg);font:inherit;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:manipulation;cursor:pointer}
+.fx-med.lifted .fx-face{visibility:hidden}
+.fx-face{position:relative;display:block;width:76px;height:76px;font-size:12px;flex:none}
+.fx-ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.fx-ring circle{fill:none;stroke-width:7;stroke-linecap:round}
+.fx-ring .rg-bg{stroke:rgba(127,127,127,.22)}
+.fx-ring .rg-left.ok,.fx-ring .rg-left.full{stroke:#3cbf6a}.fx-ring .rg-left.mid{stroke:#e9b820}.fx-ring .rg-left.low{stroke:#e5482a}
+.fx-ring .rg-use{stroke:#fff;animation:rgBlink 1s ease-in-out infinite;filter:drop-shadow(0 0 2px rgba(0,0,0,.5))}
+@keyframes rgBlink{0%,100%{opacity:1}50%{opacity:.25}}
+.fx-disc{position:absolute;inset:11%;border-radius:50%;background:linear-gradient(135deg,var(--c1),var(--c2));color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:inset 0 0 0 1px rgba(255,255,255,.25),0 2px 6px rgba(0,0,0,.25);text-align:center;line-height:1.1}
+.fx-disc b{font-size:1.25em;letter-spacing:.02em}.fx-disc i{font-style:normal;font-size:.8em;opacity:.9;margin-top:.2em}.fx-disc .fx-inf{font-size:1.5em;opacity:1;margin-top:0;line-height:1}
+.fx-med.pressing .fx-face{transform:scale(1.08);transition:transform .5s var(--ease)}
+.fx-med.pressing .fx-ring{animation:rgSpin .5s linear}
+@keyframes rgSpin{from{transform:rotate(-90deg)}to{transform:rotate(270deg)}}
+.fx-nm{font-size:13px;font-weight:700;text-align:center;line-height:1.2}
+.fx-net{font-size:15px;font-weight:800}
+.fx-pct{font-size:11px;color:var(--muted)}
+.fx-med.best .fx-pct{color:var(--teal);font-weight:800}
+.fx-med.best .fx-face::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px dashed var(--teal)}
+.fx-fly{position:fixed;inset:0;z-index:48;display:none;perspective:1200px;background:rgba(0,0,0,0);transition:background .35s}
+.fx-fly.open{display:block}.fx-fly.dim{background:rgba(0,0,0,.55)}
+.fx-flip{position:fixed;width:min(340px,88vw);transform-style:preserve-3d;transition:transform .7s cubic-bezier(.45,.05,.25,1);will-change:transform}
+.fx-side{-webkit-backface-visibility:hidden;backface-visibility:hidden}
+.fx-side.front{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.fx-side.back{position:relative;transform:rotateY(180deg);background:var(--bg);border-radius:18px;overflow:auto;max-height:86vh;box-shadow:0 18px 50px rgba(0,0,0,.45);padding-bottom:12px}
+.fx-dc-top{background:linear-gradient(135deg,var(--c1),var(--c2));color:#fff;padding:18px 16px 14px;display:flex;flex-direction:column;gap:2px;min-height:96px;justify-content:flex-end}
+.fx-dc-top b{font-size:21px}.fx-dc-top span{font-size:13px;opacity:.85}
+.fx-dc-body{padding:10px 16px 4px}
+.fx-dc-h{font-size:13px;color:var(--muted);margin:12px 0 4px;font-weight:700}
+.fx-row.sub{font-size:12px;color:var(--muted)}
+.fx-bn{margin:6px 0 8px}
+.fx-bar{position:relative;height:8px;border-radius:99px;background:rgba(127,127,127,.22);overflow:hidden;display:flex}
+.fx-bar i{display:block;height:100%;background:#3cbf6a}.fx-bar em{display:block;height:100%;background:#9ad7ae;animation:rgBlink 1s ease-in-out infinite}
+.fx-dc-go{display:block;width:calc(100% - 32px);margin:10px 16px 0;min-height:52px;border:0;border-radius:14px;background:var(--teal);color:#fff;font:inherit;font-size:18px;font-weight:800}
+.fx-dc-x{text-align:center;font-size:12px;color:var(--muted);margin-top:8px}
+.fx-undo{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translate(-50%,140%);z-index:47;display:flex;align-items:center;gap:12px;width:min(92vw,420px);box-sizing:border-box;background:#222;color:#fff;border-radius:14px;padding:10px 10px 10px 16px;max-width:92vw;box-shadow:0 8px 24px rgba(0,0,0,.3);transition:transform .3s var(--ease);font-size:15px}
+.fx-undo.show{transform:translate(-50%,0)}
+.fx-undo span{flex:1;min-width:0}.fx-undo button{flex:none;min-height:44px;padding:0 16px;border-radius:10px;border:0;background:#ffcf4a;color:#222;font-weight:800;font-size:16px}
+body.glove .fx-face{width:88px;height:88px;font-size:14px}body.glove .fx-net{font-size:17px}
+@media (prefers-reduced-motion:reduce){.fx-ring .rg-use,.fx-bar em{animation:none}.fx-flip{transition:none}}
 </style>
 </head>
 <body>
@@ -665,6 +702,8 @@ body.glove .fx-row.net{font-size:22px}body.glove .fx-amt input{font-size:34px}
 <div id="shop-view" class="shop-view"></div>
 <button id="fx-tab" class="shop-tab fx-tab" data-f="open" aria-label="日幣換算">💴<small>換算</small></button>
 <div id="fx" class="sheet"><div id="fx-in"></div></div>
+<div id="fx-fly" class="fx-fly"></div>
+<div id="fx-undo" class="fx-undo"></div>
 <script src="engine.js"></script>
 <script src="prep.js"></script>
 <script src="station.js"></script>
