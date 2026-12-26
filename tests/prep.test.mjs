@@ -10,7 +10,7 @@ let m=P.merge(a,b); assert.equal(P.sectionItems({id:'shop',items:[]},m).length,2
 let id=Object.keys(a.u)[0]; let a2=P.removeCustom(a,id,2000); assert.equal(P.sectionItems({id:'shop',items:[]},P.merge(m,a2)).length,1);
 // 較舊的刪除不會蓋掉較新的勾選
 let t1=P.toggle(P.emptyState(),'x',5), t2=P.toggle(P.emptyState(),'x',9); assert(P.merge(t1,t2).c.x.ts===9);
-assert.equal(P.dayDiff('2026-11-14','2027-01-16'),63);
+assert.equal(P.dayDiff('2030-03-01','2030-05-03'),63);
 assert.equal(P.checkCfg({pid:'my-trip-1a2b3',key:'A'.repeat(39),code:'x'.repeat(20)}),'');
 assert(P.checkCfg({pid:'my-trip-1a2b3',key:'A'.repeat(39),code:'short'}));
 // 模擬 Firestore

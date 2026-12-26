@@ -11,8 +11,8 @@ Object.entries(ST.trips).forEach(([id, t]) => {
   if (t.rec && !ST.stations[t.from].none) assert(St.steps(ST.stations[t.from], 'dep', t.rec, null), id + ' dep');
   if (t.arrRec && !ST.stations[t.to].none) assert(St.steps(ST.stations[t.to], 'arr', t.arrRec, null), id + ' arr');
 });
-// 看板：1/16 有預定＋備用班次，依時間排序
-const day = d.days[0], rows = St.boardRows(E.materialize(day, day.defaultPlan), ST.trips, new Date('2027-01-16T16:40:00+09:00'));
+// 看板：第一天有預定＋備用班次，依時間排序
+const day = d.days[0], rows = St.boardRows(E.materialize(day, day.defaultPlan), ST.trips, new Date(day.date + 'T16:40:00+09:00'));
 assert(rows.some(r => r.planned && r.id === 'a06'));
 assert(rows.every((r, i) => !i || rows[i - 1].start <= r.start));
 assert(rows.find(r => r.time === '16:30').gone);
