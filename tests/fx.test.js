@@ -34,8 +34,8 @@ const all = F.quoteAll(cards, o);
 for (let i = 1; i < all.length; i++) assert(all[i - 1].net <= all[i].net);
 
 // 累計本月加碼
-const now = new Date('2027-01-18T03:00:00Z');
-const log = [{ ts: Date.parse('2027-01-17T05:00:00Z'), card: 'dbs', bonus: { jp: 300 } }, { ts: Date.parse('2027-01-18T01:00:00Z'), card: 'dbs', bonus: { jp: 120 } }, { ts: Date.parse('2026-12-31T10:00:00Z'), card: 'dbs', bonus: { jp: 999 } }];
+const now = new Date('2030-06-20T03:00:00Z');
+const log = [{ ts: Date.parse('2030-06-19T05:00:00Z'), card: 'dbs', bonus: { jp: 300 } }, { ts: Date.parse('2030-06-20T01:00:00Z'), card: 'dbs', bonus: { jp: 120 } }, { ts: Date.parse('2030-05-31T10:00:00Z'), card: 'dbs', bonus: { jp: 999 } }];
 assert.deepEqual(F.usedCaps(log, now), { 'dbs.jp': 420 });
 
 // 匯率來源
@@ -52,18 +52,18 @@ const old = [{ id: 'jiho', name: '聯邦吉鶴卡', base: 2.5 }];
 assert(F.normCards(old).some(c => c.id === 'richart'));
 near(F.quote(cards.find(c => c.id === 'richart'), o).rebate, 66);
 
-// 結帳週期：結帳日 15 號 → 1/18 在 1/16–2/15 這期；1/10 在 12/16–1/15
+// 結帳週期：結帳日 15 號 → 6/20 在 6/16–7/15 這期；6/10 在 5/16–6/15
 const TW = 8 * 3600e3, d = s => Date.parse(s + 'T00:00:00+08:00');
-assert.equal(F.periodStart(new Date(d('2027-01-18') + 3600e3), 15), d('2027-01-16'));
-assert.equal(F.periodStart(new Date(d('2027-01-10') + 3600e3), 15), d('2026-12-16'));
-assert.equal(F.periodEnd(d('2027-01-16'), 15), d('2027-02-15'));
-assert.equal(F.periodStart(new Date(d('2027-01-18')), 0), d('2027-01-01'));
-assert.equal(F.periodEnd(d('2027-02-01'), 0), d('2027-02-28'));
-assert.equal(F.periodStart(new Date(d('2027-03-05')), 31), d('2027-03-01'));   // 2 月結帳日 28 號
-// 依結帳日累計：dbs 結帳日 15 號，1/15 那筆屬於上一期
+assert.equal(F.periodStart(new Date(d('2030-06-20') + 3600e3), 15), d('2030-06-16'));
+assert.equal(F.periodStart(new Date(d('2030-06-10') + 3600e3), 15), d('2030-05-16'));
+assert.equal(F.periodEnd(d('2030-06-16'), 15), d('2030-07-15'));
+assert.equal(F.periodStart(new Date(d('2030-06-20')), 0), d('2030-06-01'));
+assert.equal(F.periodEnd(d('2030-02-01'), 0), d('2030-02-28'));
+assert.equal(F.periodStart(new Date(d('2030-03-05')), 31), d('2030-03-01'));   // 2 月結帳日 28 號
+// 依結帳日累計：dbs 結帳日 15 號，6/15 那筆屬於上一期
 const cy = F.normCards(null).map(c => Object.assign(c, { cycle: c.id === 'dbs' ? 15 : 0 }));
-const lg = [{ ts: d('2027-01-15') + 5 * 3600e3, card: 'dbs', bonus: { jp: 100 } }, { ts: d('2027-01-17') + 5 * 3600e3, card: 'dbs', bonus: { jp: 50 } }, { ts: d('2027-01-03'), card: 'jiho', bonus: { ap: 30 } }];
-assert.deepEqual(F.usedCaps(lg, new Date(d('2027-01-18')), cy), { 'dbs.jp': 50, 'jiho.ap': 30 });
+const lg = [{ ts: d('2030-06-15') + 5 * 3600e3, card: 'dbs', bonus: { jp: 100 } }, { ts: d('2030-06-19') + 5 * 3600e3, card: 'dbs', bonus: { jp: 50 } }, { ts: d('2030-06-03'), card: 'jiho', bonus: { ap: 30 } }];
+assert.deepEqual(F.usedCaps(lg, new Date(d('2030-06-20')), cy), { 'dbs.jp': 50, 'jiho.ap': 30 });
 
 // 計量圈
 const jc = cards.find(c => c.id === 'jiho');
